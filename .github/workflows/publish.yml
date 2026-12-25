@@ -1,0 +1,52 @@
+name: Publish
+
+on:
+  # CI starts it for each release. Run it by hand to try again: a store that already has the version is left alone.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version released on GitHub, such as 0.1.1
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  marketplace:
+    name: VS Code Marketplace
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The Marketplace trusts this workflow of this repository instead of a stored token
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download the release
+        run: gh release download "$VERSION" --dir release && cd release && sha256sum --check SHA256SUMS
+      - run: npx vsce publish --oidc --skip-duplicate --packagePath release/*.vsix
+
+  open-vsx:
+    name: Open VSX
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Download the release
+        run: gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --dir release && cd release && sha256sum --check SHA256SUMS
+      # With the token if there is one, else by Trusted Publishing
+      - run: npx --yes ovsx@1.5.0 publish --skip-duplicate release/*.vsix
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

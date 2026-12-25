@@ -79,16 +79,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
-      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
       - uses: actions/download-artifact@v8
         with:
           name: jpm-vscode
@@ -98,9 +94,5 @@ jobs:
           pre=""; case "$VERSION" in *-*) pre="--prerelease" ;; esac
           (cd release && sha256sum *.vsix > SHA256SUMS)
           gh release create "$VERSION" release/* $pre --target "$GITHUB_SHA" --title "jpm for VS Code $VERSION" --generate-notes
-      - name: Publish to the VS Code Marketplace
-        if: env.VSCE_PAT != ''
-        run: npm ci && npx vsce publish --packagePath release/*.vsix
-      - name: Publish to Open VSX
-        if: env.OVSX_PAT != ''
-        run: npx --yes ovsx publish release/*.vsix
+      - name: Publish in the stores
+        run: gh workflow run publish.yml --ref main -f version="$VERSION"
