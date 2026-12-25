@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  # Releases are not started by tags: CI creates the tag when the version changes on main (see the version job).
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Decide whether to release
+        id: decide
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          release=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && \
+             ! git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null; then
+            release=true
+            echo "::notice::$version has no release yet: releasing it"
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jpm-vscode
+          path: "*.vsix"
+
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: java-package-manager/setup-jpm@v1
+        with:
+          java: "21"
+      - run: npm ci
+      - run: npm test
+      - name: Test in VS Code
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run test:vscode; else npm run test:vscode; fi
+
+  release:
+    name: release
+    if: needs.version.outputs.release == 'true'
+    needs: [version, package, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: jpm-vscode
+          path: release
+      - name: Publish on GitHub
+        run: |
+          pre=""; case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          (cd release && sha256sum *.vsix > SHA256SUMS)
+          gh release create "$VERSION" release/* $pre --target "$GITHUB_SHA" --title "jpm for VS Code $VERSION" --generate-notes
+      - name: Publish to the VS Code Marketplace
+        if: env.VSCE_PAT != ''
+        run: npm ci && npx vsce publish --packagePath release/*.vsix
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx publish release/*.vsix

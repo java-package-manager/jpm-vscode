@@ -1,0 +1,7 @@
+{
+  "name": "shop",
+  "version": "1.0.0",
+  "java": "21",
+  "workspace": ["core", "app"],
+  "scripts": { "hello": "echo hi" }
+}

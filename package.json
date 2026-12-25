@@ -1,0 +1,349 @@
+{
+  "name": "jpm",
+  "displayName": "jpm for Java",
+  "description": "jpm projects in VS Code: Java classpaths, project.jsonc help, tasks and dependencies.",
+  "version": "0.1.0",
+  "publisher": "java-package-manager",
+  "license": "MIT",
+  "private": true,
+  "icon": "icons/jpm.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/java-package-manager/jpm-vscode.git"
+  },
+  "homepage": "https://github.com/java-package-manager/jpm",
+  "bugs": "https://github.com/java-package-manager/jpm-vscode/issues",
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "java",
+    "jpm",
+    "maven",
+    "gradle",
+    "build",
+    "dependencies"
+  ],
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/project.jsonc"
+  ],
+  "extensionPack": [
+    "redhat.java",
+    "vscjava.vscode-java-debug",
+    "vscjava.vscode-java-test"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "jpm runs the scripts and extensions a project declares."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "jpm needs the project's files on disk."
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "jpm",
+      "properties": {
+        "jpm.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The jpm executable. Empty: `$JPM_HOME/bin/jpm`, `~/.jpm/bin/jpm`, then jpm on `PATH`."
+        },
+        "jpm.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Run `jpm lsp`: problems in `project.jsonc`, and the formatting and problems of extensions such as jpm-format."
+        },
+        "jpm.java.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Describe jpm projects to the Java extension by writing `.project`, `.classpath` and `.settings` into each module. They are kept out of git, and files that jpm did not write are left alone."
+        },
+        "jpm.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "Log what VS Code and jpm's language server say to each other."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "jpm.reload",
+        "title": "Reload Projects",
+        "category": "jpm",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jpm.runTask",
+        "title": "Run",
+        "category": "jpm",
+        "icon": "$(play)"
+      },
+      {
+        "command": "jpm.install",
+        "title": "Install Dependencies",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.update",
+        "title": "Update Dependencies",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.addDependency",
+        "title": "Add Dependency…",
+        "category": "jpm",
+        "icon": "$(add)"
+      },
+      {
+        "command": "jpm.removeDependency",
+        "title": "Remove Dependency",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.why",
+        "title": "Why Is This Here?",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.openManifest",
+        "title": "Open project.jsonc",
+        "category": "jpm",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "jpm.newProject",
+        "title": "New Project…",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.import",
+        "title": "Import Maven or Gradle Build",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.installJpm",
+        "title": "Install jpm",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "jpm"
+      },
+      {
+        "command": "jpm.showLog",
+        "title": "Show Log",
+        "category": "jpm"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "jpm.runTask",
+          "when": "false"
+        },
+        {
+          "command": "jpm.why",
+          "when": "false"
+        },
+        {
+          "command": "jpm.removeDependency",
+          "when": "false"
+        },
+        {
+          "command": "jpm.openManifest",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "jpm.addDependency",
+          "when": "view == jpm.projects && jpm.hasProjects",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jpm.reload",
+          "when": "view == jpm.projects",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jpm.install",
+          "when": "view == jpm.projects && jpm.hasProjects",
+          "group": "1_deps@1"
+        },
+        {
+          "command": "jpm.update",
+          "when": "view == jpm.projects && jpm.hasProjects",
+          "group": "1_deps@2"
+        },
+        {
+          "command": "jpm.showLog",
+          "when": "view == jpm.projects",
+          "group": "2_help@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "jpm.runTask",
+          "when": "view == jpm.projects && viewItem == task",
+          "group": "inline"
+        },
+        {
+          "command": "jpm.openManifest",
+          "when": "view == jpm.projects && viewItem == module",
+          "group": "inline"
+        },
+        {
+          "command": "jpm.addDependency",
+          "when": "view == jpm.projects && viewItem == dependencies",
+          "group": "inline"
+        },
+        {
+          "command": "jpm.why",
+          "when": "view == jpm.projects && viewItem =~ /^(dependency|package)$/",
+          "group": "1_info"
+        },
+        {
+          "command": "jpm.removeDependency",
+          "when": "view == jpm.projects && viewItem == dependency",
+          "group": "2_edit"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jpm",
+          "title": "jpm",
+          "icon": "icons/view.svg"
+        }
+      ]
+    },
+    "views": {
+      "jpm": [
+        {
+          "id": "jpm.projects",
+          "name": "Projects",
+          "icon": "icons/view.svg",
+          "contextualTitle": "jpm"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "jpm.projects",
+        "contents": "jpm is not installed.\n[Install jpm](command:jpm.installJpm)\nOr set its path in the [settings](command:workbench.action.openSettings?%5B%22jpm.path%22%5D).",
+        "when": "jpm.missing"
+      },
+      {
+        "view": "jpm.projects",
+        "contents": "This folder has a Maven or Gradle build and no jpm project.\n[Import It](command:jpm.import)",
+        "when": "!jpm.missing && jpm.importable && !jpm.hasProjects"
+      },
+      {
+        "view": "jpm.projects",
+        "contents": "No jpm project is open.\n[New Project](command:jpm.newProject)",
+        "when": "!jpm.missing && !jpm.importable && !jpm.hasProjects"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "jpm",
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What follows jpm, such as [\"build\", \"--release\"]."
+          },
+          "dir": {
+            "type": "string",
+            "description": "The folder to run in, relative to the workspace folder."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "jpm-javac",
+        "label": "jpm (javac)",
+        "owner": "jpm",
+        "source": "jpm",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?\\.(?:java|kt|groovy|scala)):(\\d+): (error|warning): (.+)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      },
+      {
+        "name": "jpm-manifest",
+        "label": "jpm (project)",
+        "owner": "jpm",
+        "source": "jpm",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(error|warning): (.+)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s+--> (.+?):(\\d+)(?::(\\d+))?$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --main-fields=module,main --external:vscode --outfile=dist/extension.js --minify --sourcemap=external",
+    "lint": "tsc --noEmit",
+    "test": "node --test 'test/unit/*.test.ts'",
+    "test:vscode": "npm run build && esbuild test/vscode/suite.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist-test/suite.js && node test/vscode/run.ts",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "jsonc-parser": "3.3.1",
+    "typescript": "7.1.2",
+    "vscode-languageclient": "12.0.0"
+  }
+}
