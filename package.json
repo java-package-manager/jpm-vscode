@@ -84,6 +84,11 @@
         }
       }
     },
+    "configurationDefaults": {
+      "json.schemaDownload.trustedDomains": {
+        "https://github.com/java-package-manager/": true
+      }
+    },
     "commands": [
       {
         "command": "jpm.reload",

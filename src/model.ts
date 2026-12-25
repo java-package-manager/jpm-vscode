@@ -32,6 +32,7 @@ export interface ModuleSplit {
   modulePath: string[];
   classPath: string[];
   options: string[];
+  automatic?: string[];
 }
 
 export interface Module {

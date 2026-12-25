@@ -86,6 +86,7 @@ function classpath(module: Module, names: Map<string, string>): { entries: strin
   const jre: Record<string, string> = named ? { module: "true" } : {};
   for (const option of NAMED_OPTIONS) {
     const values = optionValues(javacArgs(module), option);
+    if (option === "add-reads" && named && named.classPath.length > 0) values.push(...(named.automatic ?? []).map((name) => `${name}=ALL-UNNAMED`));
     if (values.length > 0) jre[option] = values.join(":");
   }
   entries.push(
@@ -126,6 +127,8 @@ function compilerPreferences(module: Module, processors: boolean): Record<string
     [`${core}.problem.enablePreviewFeatures`]: args.includes("--enable-preview") ? "enabled" : "disabled",
     [`${core}.problem.reportPreviewFeatures`]: "ignore",
     [`${core}.codegen.methodParameters`]: args.includes("-parameters") ? "generate" : "do not generate",
+    [`${core}.problem.APILeak`]: linted(args, "exports") ? "warning" : "ignore",
+    [`${core}.problem.unstableAutoModuleName`]: linted(args, "requires-automatic") ? "warning" : "ignore",
     [`${core}.processAnnotations`]: processors ? "enabled" : "disabled",
   };
 }
@@ -146,6 +149,12 @@ function processorPreferences(module: Module): Record<string, string> {
 
 function javacArgs(module: Module): string[] {
   return [...(module.javacArgs ?? []), ...(module.modulePath?.options ?? [])];
+}
+
+/** Whether javac warns about `category`, which it does not do by itself. */
+function linted(args: string[], category: string): boolean {
+  const enabled = args.flatMap((a) => (a === "-Xlint" ? ["all"] : a.startsWith("-Xlint:") ? a.slice(7).split(",") : []));
+  return enabled.includes(category) || (enabled.includes("all") && !enabled.includes(`-${category}`));
 }
 
 /** The values of `--name value` and `--name=value`. */

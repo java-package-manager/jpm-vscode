@@ -45,11 +45,11 @@ test("the module path and javac's module options reach Java", () => {
   const text = classpath(
     module({
       packages: [library(), library({ jars: ["/r/b.jar"] })],
-      modulePath: { name: "m", modulePath: ["/r/a.jar"], classPath: ["/r/b.jar"], options: ["--add-reads", "m=ALL-UNNAMED"] },
+      modulePath: { name: "m", modulePath: ["/r/a.jar"], classPath: ["/r/b.jar"], options: ["--add-reads", "m=ALL-UNNAMED"], automatic: ["auto"] },
       javacArgs: ["--add-exports=java.base/sun.x=m", "--add-exports", "java.base/sun.y=m"],
     }),
   );
-  assert.match(text, /JavaSE-21"><attributes><attribute name="module" value="true"\/><attribute name="add-exports" value="java\.base\/sun\.x=m:java\.base\/sun\.y=m"\/><attribute name="add-reads" value="m=ALL-UNNAMED"\/>/);
+  assert.match(text, /JavaSE-21"><attributes><attribute name="module" value="true"\/><attribute name="add-exports" value="java\.base\/sun\.x=m:java\.base\/sun\.y=m"\/><attribute name="add-reads" value="m=ALL-UNNAMED:auto=ALL-UNNAMED"\/>/);
   assert.match(text, /a\.jar"><attributes><attribute name="module"/);
   assert.match(text, /b\.jar"\/>/);
 });
@@ -61,6 +61,8 @@ test("compiler settings follow the release and javac's options", () => {
   assert.match(classpath(module({ jdk: { release: 8 } })), /JavaSE-1\.8/);
   assert.match(prefs(module({ javacArgs: ["--enable-preview", "-parameters"] })), /methodParameters=generate[^]*enablePreviewFeatures=enabled/);
   assert.match(prefs(module({ javacArgs: ["--add-exports=a/b=c"] })), /compiler\.release=disabled/);
+  assert.match(prefs(module()), /APILeak=ignore/);
+  assert.match(prefs(module({ javacArgs: ["-Xlint:all,-exports"] })), /APILeak=ignore[^]*unstableAutoModuleName=warning/);
 });
 
 test("annotation processors are described only when there are some", () => {

@@ -2,7 +2,7 @@
 
 Support for [jpm](https://github.com/java-package-manager/jpm) projects in VS Code. The Java extension gets each module's sources, dependencies, JDK and compiler options from jpm, so completion, navigation, running, debugging and tests work as jpm builds the code.
 
-Requires VS Code 1.100 or newer and jpm 0.24.0 or newer; problems as you type need jpm 0.35.0. If jpm is missing, the jpm view offers to install it.
+Requires VS Code 1.100 or newer and jpm 0.24.0 or newer; problems as you type need jpm 0.35.0, and Java modules that use libraries without a `module-info` need 0.38.0. If jpm is missing, the jpm view offers to install it.
 
 ## Install
 

@@ -24,6 +24,7 @@ export class JavaSupport {
   private readonly projects: Projects;
   private readonly state: vscode.Memento;
   private queue: Promise<void> = Promise.resolve();
+  private asking = false;
 
   constructor(projects: Projects, state: vscode.Memento) {
     this.projects = projects;
@@ -57,7 +58,7 @@ export class JavaSupport {
     if (!java || all.length === 0) return;
     const wasActive = java.isActive;
     const api = await java.activate();
-    if (!wasActive && created.length + changed.length === 0) return this.checkJdks(api, all);
+    if (!wasActive && created.length + changed.length === 0) return this.askAboutJdks(api, all);
     await api.serverReady?.();
     if (api.serverMode !== undefined && api.serverMode !== "Standard") return;
     const unknown = await this.unknown(created);
@@ -69,7 +70,7 @@ export class JavaSupport {
       this.projects.log.info(`Java: updating ${changed.join(", ")}`);
       await vscode.commands.executeCommand("java.projectConfiguration.update", changed.map((d) => vscode.Uri.file(d)));
     }
-    await this.checkJdks(api, all);
+    this.askAboutJdks(api, all);
   }
 
   /** Those of `dirs` the Java extension did not find by itself while it started. */
@@ -78,6 +79,15 @@ export class JavaSupport {
     const known = await vscode.commands.executeCommand<string[] | undefined>("java.execute.workspaceCommand", "java.project.getAll");
     const paths = new Set((known ?? []).map((uri) => normal(vscode.Uri.parse(uri).fsPath)));
     return dirs.filter((d) => !paths.has(normal(d)));
+  }
+
+  /** The question stays open until somebody answers it, so nothing waits for it. */
+  private askAboutJdks(api: JavaApi, all: Loaded[]): void {
+    if (this.asking) return;
+    this.asking = true;
+    void this.checkJdks(api, all)
+      .catch((e) => this.projects.log.error(`Java support: ${e}`))
+      .finally(() => (this.asking = false));
   }
 
   /** Java starts programs with the JDK the Java extension knows for a release, which should be the one jpm builds with. */
