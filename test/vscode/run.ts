@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 
 /** Opens the fixture in a real VS Code with the Java extensions, and runs suite.ts inside it. */
 const root = resolve(import.meta.dirname, "../..");
-const temp = realpathSync(mkdtempSync(join(tmpdir(), "jpm-vscode-")));
+const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "jpm-vscode-")));
 const project = join(temp, "shop");
 cpSync(join(root, "test/fixture"), project, { recursive: true });
 execFileSync("git", ["init", "-q"], { cwd: project });
@@ -56,6 +56,12 @@ const { status } = spawnSync(
   ],
   { stdio: "inherit", env: { ...process.env, JPM_NO_UPDATE_CHECK: "1" } },
 );
-if (!process.env.KEEP) rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
-else console.log(temp);
+if (process.env.KEEP) console.log(temp);
+else {
+  try {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (e) {
+    console.log(`${temp} stays: ${e}`);
+  }
+}
 process.exit(status ?? 1);

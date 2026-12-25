@@ -25,7 +25,7 @@ test("a resource folder inside the sources is left out of them", () => {
 
 test("tests and their libraries stay out of the main classpath", () => {
   const text = classpath(module({ packages: [library({ scope: "test", sources: "/r/a-sources.jar" })] }));
-  assert.match(text, /path="test" output="\.cache\/vscode\/test-classes".*name="test" value="true"/);
+  assert.match(text, /path="test" output="\.cache\/eclipse\/test-classes".*name="test" value="true"/);
   assert.match(text, /kind="lib" path="\/r\/a\.jar" sourcepath="\/r\/a-sources\.jar"><attributes><attribute name="test" value="true"\/>/);
 });
 

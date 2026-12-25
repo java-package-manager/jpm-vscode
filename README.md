@@ -34,7 +34,7 @@ A command of your own in `.vscode/tasks.json`:
 
 ## Files it writes
 
-The Java extension reads Eclipse's project files, so jpm for VS Code writes `.project`, `.classpath` and `.settings/` into each module (and `.factorypath` with annotation processors), with their output in `.cache/vscode/`. In a git repository they are listed in `.git/info/exclude`, so they do not show up as changes. A module with a `.project` or `.classpath` from somewhere else is left alone. Set `jpm.java.enabled` to `false` to write none.
+The Java extension reads Eclipse's project files, so jpm for VS Code writes `.project`, `.classpath` and `.settings/` into each module (and `.factorypath` with annotation processors), with their output in `.cache/eclipse/`. In a git repository they are listed in `.git/info/exclude`, so they do not show up as changes. A module with a `.project` or `.classpath` from somewhere else is left alone. Set `jpm.java.enabled` to `false` to write none.
 
 ## Settings
 

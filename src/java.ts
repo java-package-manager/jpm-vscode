@@ -60,8 +60,9 @@ export class JavaSupport {
     if (!wasActive && created.length + changed.length === 0) return this.checkJdks(api, all);
     await api.serverReady?.();
     if (api.serverMode !== undefined && api.serverMode !== "Standard") return;
-    if (created.length > 0) {
-      this.projects.log.info(`Java: importing ${created.join(", ")}`);
+    const unknown = await this.unknown(created);
+    if (unknown.length > 0) {
+      this.projects.log.info(`Java: importing ${unknown.join(", ")}`);
       await vscode.commands.executeCommand("java.execute.workspaceCommand", "java.project.import");
     }
     if (changed.length > 0) {
@@ -69,6 +70,14 @@ export class JavaSupport {
       await vscode.commands.executeCommand("java.projectConfiguration.update", changed.map((d) => vscode.Uri.file(d)));
     }
     await this.checkJdks(api, all);
+  }
+
+  /** Those of `dirs` the Java extension did not find by itself while it started. */
+  private async unknown(dirs: string[]): Promise<string[]> {
+    if (dirs.length === 0) return [];
+    const known = await vscode.commands.executeCommand<string[] | undefined>("java.execute.workspaceCommand", "java.project.getAll");
+    const paths = new Set((known ?? []).map((uri) => normal(vscode.Uri.parse(uri).fsPath)));
+    return dirs.filter((d) => !paths.has(normal(d)));
   }
 
   /** Java starts programs with the JDK the Java extension knows for a release, which should be the one jpm builds with. */
@@ -145,6 +154,11 @@ export function write(dir: string, files: Map<string, string>): Outcome {
     writeFileSync(join(dir, name), text);
   }
   return project === undefined ? "created" : "changed";
+}
+
+function normal(path: string): string {
+  const out = path.replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? out.toLowerCase() : out;
 }
 
 function releaseOf(home: string): string {

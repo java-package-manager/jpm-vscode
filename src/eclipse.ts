@@ -1,9 +1,9 @@
 import { isAbsolute, relative, sep } from "node:path";
 import type { Classpaths, Module, Package } from "./model.ts";
 
-/** The comment of every project written here, which Eclipse keeps: a project without it is somebody else's. */
-export const MARKER = "Written by the jpm extension for VS Code";
-export const OUTPUT = ".cache/vscode";
+/** The comment of every project jpm writes, here or in `jpm lsp`, which Eclipse keeps: one without it is somebody else's. */
+export const MARKER = "Written by jpm";
+export const OUTPUT = ".cache/eclipse";
 
 /** What each file is, relative to the module's folder. */
 export type Files = Map<string, string>;
