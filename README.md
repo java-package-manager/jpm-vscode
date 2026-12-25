@@ -6,11 +6,13 @@ Requires VS Code 1.100 or newer and jpm 0.24.0 or newer; problems as you type ne
 
 ## Install
 
-Until the extension is on the Marketplace, download `jpm-<version>.vsix` from [GitHub Releases](https://github.com/java-package-manager/jpm-vscode/releases), then choose **Extensions | ⋯ | Install from VSIX…**, or run:
+Install **jpm for Java** from the Extensions view, or run:
 
 ```sh
-code --install-extension jpm-<version>.vsix
+code --install-extension java-package-manager.jpm
 ```
+
+Each release is also a `.vsix` file on [GitHub](https://github.com/java-package-manager/jpm-vscode/releases), for **Extensions | ⋯ | Install from VSIX…**.
 
 It brings along [Language Support for Java](https://marketplace.visualstudio.com/items?itemName=redhat.java), [Debugger for Java](https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-debug) and [Test Runner for Java](https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-test). You can disable any of them.
 

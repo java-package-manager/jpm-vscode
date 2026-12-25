@@ -2,7 +2,7 @@
   "name": "jpm",
   "displayName": "jpm for Java",
   "description": "jpm projects in VS Code: Java classpaths, project.jsonc help, tasks and dependencies.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "java-package-manager",
   "license": "MIT",
   "private": true,
