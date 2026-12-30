@@ -1,6 +1,6 @@
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -56,6 +56,11 @@ const { status } = spawnSync(
   ],
   { stdio: "inherit", env: { ...process.env, JPM_NO_UPDATE_CHECK: "1" } },
 );
+if (status !== 0) {
+  const logs = join(temp, "user/logs");
+  for (const name of readdirSync(logs, { recursive: true, encoding: "utf8" }).filter((f) => /java-package-manager\.jpm.*\.log$/.test(f)))
+    console.log(`--- ${name}\n${readFileSync(join(logs, name), "utf8")}`);
+}
 if (process.env.KEEP) console.log(temp);
 else {
   try {

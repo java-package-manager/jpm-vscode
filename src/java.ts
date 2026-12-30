@@ -54,8 +54,10 @@ export class JavaSupport {
 
   private async reread(folders: string[]): Promise<void> {
     const modules = [...this.projects.loaded.values()].flatMap((l) => l.project.modules);
-    const dirs = modules.filter((m) => [...(m.folders.otherClasses ?? []), ...(m.folders.otherTestClasses ?? [])].some((f) => folders.includes(f))).map((m) => m.dir);
-    if (dirs.length === 0) return;
+    const compiled = new Set(folders.map(normal));
+    const dirs = modules.filter((m) => [...(m.folders.otherClasses ?? []), ...(m.folders.otherTestClasses ?? [])].some((f) => compiled.has(normal(f)))).map((m) => m.dir);
+    this.projects.log.info(`Java: jpm compiled ${folders.join(", ")}`);
+    if (dirs.length === 0) return this.projects.log.warn("Java: no module has these folders of classes");
     const java = vscode.extensions.getExtension<JavaApi>(JAVA);
     if (!java?.isActive) return;
     await java.exports.serverReady?.();
