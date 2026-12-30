@@ -97,3 +97,9 @@ test("the classes of Kotlin, Groovy and Scala are libraries that other modules s
   assert.match(text, /kind="lib" exported="true" path="\.cache\/build\/app\/kotlin-classes"><attributes><attribute name="optional" value="true"\/><\/attributes>/);
   assert.match(text, /path="\/w\/test-kotlin-classes"><attributes><attribute name="optional" value="true"\/><attribute name="test" value="true"\/>/);
 });
+
+test("the drive of a folder of classes is a capital letter, as Eclipse calls it", () => {
+  const folders = { ...module().folders, otherClasses: ["c:\\elsewhere\\kotlin-classes"] };
+  const files = describe(module({ folders }), undefined, new Map());
+  assert.match(files.get(".classpath")!, /path="C:\\elsewhere\\kotlin-classes"/);
+});

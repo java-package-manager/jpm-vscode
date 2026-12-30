@@ -11,8 +11,8 @@ const JAVA = "redhat.java";
 const RECORD = `${OUTPUT}/written.json`;
 const OPTIONAL = [".factorypath", ".settings/org.eclipse.jdt.apt.core.prefs"];
 const IGNORED = ["/.project", "/.classpath", "/.factorypath", "/.settings/"];
-/** Java reads the folders in the background and does not say when it has; the second time is for slow machines. */
-const REREAD_MILLIS = [500, 4000];
+/** Java reads the folders in the background and does not say when it has; the later times are for slow machines. */
+const REREAD_MILLIS = [500, 4000, 10_000];
 const run = promisify(execFile);
 
 interface JavaApi {

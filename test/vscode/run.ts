@@ -61,12 +61,6 @@ if (status !== 0) {
   for (const name of readdirSync(logs, { recursive: true, encoding: "utf8" }).filter((f) => /java-package-manager\.jpm.*\.log$/.test(f)))
     console.log(`--- ${name}\n${readFileSync(join(logs, name), "utf8")}`);
 }
-{
-  const user = join(temp, "user");
-  for (const name of readdirSync(user, { recursive: true, encoding: "utf8" }).filter((f) => /\.metadata[\\/]\.log$/.test(f)))
-    console.log(`--- ${name}\n${readFileSync(join(user, name), "utf8").split("\n").filter((l) => /^!MESSAGE|^java|^Caused/.test(l) && !/(Installed|Started) reference/.test(l)).join("\n")}`);
-  console.log(`--- classpath\n${readFileSync(join(project, "kotlin/.classpath"), "utf8")}`);
-}
 if (process.env.KEEP) console.log(temp);
 else {
   try {
