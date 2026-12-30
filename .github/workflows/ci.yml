@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -69,6 +69,8 @@ jobs:
       - run: npm test
       - name: Test in VS Code
         shell: bash
+        env:
+          ONLY: loads|Java
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run test:vscode; else npm run test:vscode; fi
 

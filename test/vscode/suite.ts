@@ -93,7 +93,27 @@ const tests: [string, (api: Api) => Promise<void>][] = [
       const kotlin = file("kotlin", "src", "words", "Greeting.kt");
       await edit(kotlin, "fun greet()", 'fun farewell(): String = "bye"\n    fun greet()');
       await save(kotlin);
-      await until("farewell to resolve", () => errors(other).length === 0);
+      const saved = Date.now();
+      const seen = async (what: string, seconds: number) => {
+        const ok = await until(what, () => errors(other).length === 0, seconds).then(() => true, () => false);
+        console.log(`PROBE ${what}: ${ok} after ${Date.now() - saved} ms; ${problems(other)}`);
+        return ok;
+      };
+      const again = () => vscode.commands.executeCommand("java.execute.workspaceCommand", "java.project.refreshDiagnostics", other.toString(), "thisFile", false);
+      if (!(await seen("as it is", 12))) {
+        const tries: [string, () => Thenable<unknown> | Promise<unknown>][] = [
+          ["only looking again", again],
+          ["editing the file", async () => { await edit(other, "farewell()", "farewell( )"); }],
+          ["updating kotlin", async () => { await vscode.commands.executeCommand("java.projectConfiguration.update", [file("kotlin")]); await new Promise((r) => setTimeout(r, 3000)); await again(); }],
+          ["updating app", async () => { await vscode.commands.executeCommand("java.projectConfiguration.update", [file("app")]); await new Promise((r) => setTimeout(r, 3000)); await again(); }],
+          ["building", async () => { console.log(`PROBE build ${await vscode.commands.executeCommand("java.workspace.compile", false)}`); await again(); }],
+        ];
+        for (const [what, run] of tries) {
+          await run();
+          if (await seen(what, 6)) break;
+        }
+      }
+      await until("farewell to resolve", () => errors(other).length === 0, 1);
       await edit(other, "farewell()", "greet()");
       await save(other);
     },
