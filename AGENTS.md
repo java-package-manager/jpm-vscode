@@ -16,8 +16,10 @@ Facts for AI agents working on jpm-vscode. Reasons are in [CONTRIBUTING.md](CONT
 - `src/projects.ts` finds projects and loads them through `src/rpc.ts` (`jpm api`); everything else listens to it.
 - `src/eclipse.ts` turns a module into Eclipse's files, `src/java.ts` writes them and tells the Java extension.
 - `src/server.ts` runs `jpm lsp`; `src/completion.ts` completes packages and versions; `src/view.ts` is the jpm view.
+- `src/settings.ts` gives the settings files of extensions their schemas.
+- `src/dev.ts` debugs `jpm dev`: `src/relay.ts` joins each JVM it starts with a debugger.
 - `src/tasklist.ts` decides which tasks there are, `src/tasks.ts` makes them VS Code's; `src/commands.ts` has the commands.
-- `eclipse.ts`, `find.ts`, `manifest.ts`, `model.ts`, `rpc.ts` and `tasklist.ts` do not import `vscode`: `test/unit` tests them.
+- `eclipse.ts`, `find.ts`, `manifest.ts`, `model.ts`, `relay.ts`, `rpc.ts` and `tasklist.ts` do not import `vscode`: `test/unit` tests them.
 - `test/vscode/suite.ts` runs inside VS Code on `test/fixture`.
 - `ROADMAP.md`: what is not done yet; remove an item once it is done.
 

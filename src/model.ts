@@ -48,6 +48,8 @@ export interface Module {
     testResources: string[];
     generatedSources: string[];
     exclude: string[];
+    otherClasses?: string[];
+    otherTestClasses?: string[];
   };
   jdk: { spec?: string; home?: string; release: number; error?: string };
   dependencies: Dependency[];
@@ -82,6 +84,7 @@ export interface Extension {
   version?: string;
   source: "project" | "global";
   commands: ExtensionCommand[];
+  settings?: { file: string; schema: string };
 }
 
 export interface Loaded {

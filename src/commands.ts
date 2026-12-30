@@ -3,15 +3,17 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { Repositories } from "./completion.ts";
+import type { DevDebugger } from "./dev.ts";
 import { isImportable, MANIFEST } from "./find.ts";
 import type { Projects } from "./projects.ts";
 import type { LanguageServers } from "./server.ts";
+import { isDev, runTasks, type JpmTask } from "./tasklist.ts";
 import type { Tasks } from "./tasks.ts";
 import { manifestOf, type Node } from "./view.ts";
 
 const RELEASES = "https://github.com/java-package-manager/jpm/releases/latest/download";
 
-export function registerCommands(projects: Projects, tasks: Tasks, servers: LanguageServers, repositories: Repositories): vscode.Disposable[] {
+export function registerCommands(projects: Projects, tasks: Tasks, servers: LanguageServers, repositories: Repositories, dev: DevDebugger): vscode.Disposable[] {
   const { log } = projects;
   const command = (name: string, run: (node?: Node) => unknown) =>
     vscode.commands.registerCommand(name, async (node?: Node) => {
@@ -46,6 +48,10 @@ export function registerCommands(projects: Projects, tasks: Tasks, servers: Lang
     command("jpm.restartLanguageServer", () => servers.sync(true)),
     command("jpm.runTask", async (node) => {
       if (node?.task) await vscode.tasks.executeTask(tasks.task(node.task));
+    }),
+    command("jpm.debugDev", async (node) => {
+      const task = node?.task ?? (await pickDev(projects));
+      if (task) await dev.start(task);
     }),
     command("jpm.openManifest", async (node) => {
       if (node?.dir) await vscode.window.showTextDocument(manifestOf(node.dir));
@@ -152,6 +158,13 @@ async function pickRoot(projects: Projects): Promise<string | undefined> {
 async function pickModule(projects: Projects): Promise<string | undefined> {
   const modules = [...projects.loaded.values()].flatMap((l) => l.project.modules);
   return await pick(modules.map((m) => ({ label: m.name, description: vscode.workspace.asRelativePath(m.dir), dir: m.dir })));
+}
+
+async function pickDev(projects: Projects): Promise<JpmTask | undefined> {
+  const modules = [...projects.loaded.values()].flatMap((l) => l.project.modules);
+  const tasks = modules.flatMap((m) => runTasks(m).filter(isDev).map((task) => ({ label: `${m.name}: ${task.label}`, description: task.main, task })));
+  if (tasks.length === 0) throw new Error('no module has a "main"');
+  return tasks.length === 1 ? tasks[0]!.task : (await vscode.window.showQuickPick(tasks, { title: "Debug with jpm dev" }))?.task;
 }
 
 async function pick(items: { label: string; description: string; dir: string }[]): Promise<string | undefined> {

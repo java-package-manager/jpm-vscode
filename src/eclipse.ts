@@ -99,6 +99,9 @@ function classpath(module: Module, names: Map<string, string>): { entries: strin
     ),
   );
   for (const p of module.packages) entries.push(...packageEntries(p, named !== undefined, modular, names));
+  for (const [folders, attributes] of [[f.otherClasses, {}], [f.otherTestClasses, { test: "true" }]] as const) {
+    for (const folder of folders ?? []) entries.push(entry({ kind: "lib", exported: "true", path: within(module.dir, folder) ?? folder }, { optional: "true", ...attributes }));
+  }
   entries.push(entry({ kind: "output", path: `${OUTPUT}/classes` }, {}));
   return { entries, links };
 }

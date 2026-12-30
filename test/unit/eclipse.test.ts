@@ -90,3 +90,10 @@ test("names two projects share become unique, whatever their case", () => {
 test("optionValues reads both spellings", () => {
   assert.deepEqual(optionValues(["--add-reads", "a=b", "--add-reads=c=d", "--add-reads"], "add-reads"), ["a=b", "c=d"]);
 });
+
+test("the classes of Kotlin, Groovy and Scala are libraries that other modules see", () => {
+  const folders = { ...module().folders, otherClasses: [at(".cache", "build", "app", "kotlin-classes")], otherTestClasses: ["/w/test-kotlin-classes"] };
+  const text = classpath(module({ folders }));
+  assert.match(text, /kind="lib" exported="true" path="\.cache\/build\/app\/kotlin-classes"><attributes><attribute name="optional" value="true"\/><\/attributes>/);
+  assert.match(text, /path="\/w\/test-kotlin-classes"><attributes><attribute name="optional" value="true"\/><attribute name="test" value="true"\/>/);
+});

@@ -4,7 +4,7 @@ import { MANIFEST } from "./find.ts";
 import type { Dependency, Loaded, Module, Package } from "./model.ts";
 import type { Projects } from "./projects.ts";
 import { hasTests } from "./tasks.ts";
-import { moduleTasks, projectTasks, type JpmTask } from "./tasklist.ts";
+import { isDev, moduleTasks, projectTasks, type JpmTask } from "./tasklist.ts";
 
 /** A line of the view: what it shows, and the lines below it, made when it is opened. */
 export class Node extends vscode.TreeItem {
@@ -84,7 +84,7 @@ function taskLine(task: JpmTask): Node {
   const node = line(task.label, "gear");
   node.description = task.hint;
   node.tooltip = `jpm ${task.args.join(" ")}`;
-  node.contextValue = "task";
+  node.contextValue = isDev(task) ? "task.dev" : "task";
   node.task = task;
   return node;
 }

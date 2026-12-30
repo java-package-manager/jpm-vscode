@@ -78,7 +78,7 @@ export class JpmApi {
     const api = new JpmApi(exe, dir, log);
     try {
       const hello = await api.request<{ jpmVersion: string; methods: string[] }>("initialize", {
-        protocolVersion: "1.7",
+        protocolVersion: "1.10",
         client: { name: "jpm-vscode", version },
       });
       api.jpmVersion = hello.jpmVersion;
