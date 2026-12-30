@@ -36,18 +36,18 @@ export class Tasks implements vscode.TaskProvider {
     return this.create(task.definition as Definition, folder, task.name, args, resolve(folder.uri.fsPath, dir ?? ""));
   }
 
-  task(t: JpmTask): vscode.Task {
+  task(t: JpmTask, env?: Record<string, string>): vscode.Task {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(t.dir));
     const dir = folder ? relative(folder.uri.fsPath, t.dir).replaceAll("\\", "/") : t.dir;
     const definition: Definition = { type: "jpm", args: t.args, ...(dir ? { dir } : {}) };
-    const task = this.create(definition, folder ?? vscode.TaskScope.Workspace, t.label, t.args, t.dir);
+    const task = this.create(definition, folder ?? vscode.TaskScope.Workspace, t.label, t.args, t.dir, env);
     task.detail = t.hint;
     return task;
   }
 
-  private create(definition: Definition, scope: vscode.WorkspaceFolder | vscode.TaskScope.Workspace, name: string, args: string[], cwd: string): vscode.Task {
+  private create(definition: Definition, scope: vscode.WorkspaceFolder | vscode.TaskScope.Workspace, name: string, args: string[], cwd: string, env?: Record<string, string>): vscode.Task {
     const exe = this.projects.executable() ?? "jpm";
-    const task = new vscode.Task(definition, scope, name, "jpm", new vscode.ProcessExecution(exe, args, { cwd }), MATCHERS);
+    const task = new vscode.Task(definition, scope, name, "jpm", new vscode.ProcessExecution(exe, args, { cwd, env }), MATCHERS);
     const command = args[0] ?? "";
     if (command === "build") task.group = vscode.TaskGroup.Build;
     if (command === "test" || command === "check") task.group = vscode.TaskGroup.Test;

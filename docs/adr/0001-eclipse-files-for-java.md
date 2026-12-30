@@ -12,4 +12,6 @@ Each module gets a `.project`, `.classpath` and `.settings/` made from jpm's `pr
 - The question whether to change the JDK settings stays open until it is answered, so nothing waits for it.
 - They are listed in the clone's `.git/info/exclude`: absolute paths of one machine do not belong in a commit, and a tracked `.gitignore` is not ours to edit.
 - Classes go to `.cache/eclipse`, never to jpm's own output, so that the two builds do not trip over each other.
+- The classes of Kotlin, Groovy and Scala are libraries: the folders jpm compiles them into. `jpm lsp` compiles them again when one of their files is saved and says so, since it already runs for the project. The Java extension then has to read the folder again and look at the open files again, which it does neither by itself.
+- Such a folder is no part of a named module for Eclipse, so Java code in one does not see it. Eclipse can only patch a module with sources.
 - The JDK is named by its release (`JavaSE-21`), because Eclipse has no portable way to name a folder. When the Java extension would use another release than jpm, the user is asked before their settings change.

@@ -11,6 +11,8 @@ const JAVA = "redhat.java";
 const RECORD = `${OUTPUT}/written.json`;
 const OPTIONAL = [".factorypath", ".settings/org.eclipse.jdt.apt.core.prefs"];
 const IGNORED = ["/.project", "/.classpath", "/.factorypath", "/.settings/"];
+/** Java reads the folders in the background and does not say when it has; the later times are for slow machines. */
+const REREAD_MILLIS = [500, 4000, 10_000];
 const run = promisify(execFile);
 
 interface JavaApi {
@@ -25,6 +27,7 @@ export class JavaSupport {
   private readonly state: vscode.Memento;
   private queue: Promise<void> = Promise.resolve();
   private asking = false;
+  private names = new Map<string, Map<string, string>>();
 
   constructor(projects: Projects, state: vscode.Memento) {
     this.projects = projects;
@@ -36,11 +39,51 @@ export class JavaSupport {
     return this.queue;
   }
 
+  /** Lets the Java extension read the folders of classes that jpm compiled again, which it does not watch. */
+  refresh(folders: string[]): Promise<void> {
+    this.queue = this.queue.then(() => this.reread(folders)).catch((e) => this.projects.log.error(`Java support: ${e}`));
+    return this.queue;
+  }
+
+  /** What the Java extension calls the module in `dir`. */
+  projectName(dir: string): string | undefined {
+    for (const l of this.projects.loaded.values())
+      for (const m of l.project.modules) if (m.dir === dir) return this.names.get(l.root)?.get(m.name) ?? m.name;
+    return undefined;
+  }
+
+  private async reread(folders: string[]): Promise<void> {
+    const modules = [...this.projects.loaded.values()].flatMap((l) => l.project.modules);
+    const compiled = new Set(folders.map(normal));
+    const dirs = modules.filter((m) => [...(m.folders.otherClasses ?? []), ...(m.folders.otherTestClasses ?? [])].some((f) => compiled.has(normal(f)))).map((m) => m.dir);
+    this.projects.log.info(`Java: jpm compiled ${folders.join(", ")}`);
+    if (dirs.length === 0) return this.projects.log.warn("Java: no module has these folders of classes");
+    const java = vscode.extensions.getExtension<JavaApi>(JAVA);
+    if (!java?.isActive) return;
+    await java.exports.serverReady?.();
+    if (java.exports.serverMode !== undefined && java.exports.serverMode !== "Standard") return;
+    this.projects.log.info(`Java: reading the classes of ${dirs.join(", ")}`);
+    await vscode.commands.executeCommand("java.projectConfiguration.update", dirs.map((d) => vscode.Uri.file(d)));
+    for (const millis of REREAD_MILLIS) setTimeout(() => void this.checkAgain(), millis).unref();
+  }
+
+  /** Java looks at open files again only when they are edited, not when the classes they use change. */
+  private async checkAgain(): Promise<void> {
+    const open = vscode.workspace.textDocuments.filter((d) => d.languageId === "java" && !d.isClosed && this.projects.rootOf(d.uri.fsPath));
+    for (const { uri } of open) {
+      try {
+        await vscode.commands.executeCommand("java.execute.workspaceCommand", "java.project.refreshDiagnostics", uri.toString(), "thisFile", false);
+      } catch (e) {
+        this.projects.log.debug(`Java support: ${e}`);
+      }
+    }
+  }
+
   private async update(): Promise<void> {
     const all = [...this.projects.loaded.values()].filter((l) =>
       vscode.workspace.getConfiguration("jpm", vscode.Uri.file(l.root)).get<boolean>("java.enabled", true),
     );
-    const names = uniqueNames(all.map((l) => ({ root: l.root, name: l.project.name, modules: l.project.modules.map((m) => m.name) })));
+    const names = (this.names = uniqueNames(all.map((l) => ({ root: l.root, name: l.project.name, modules: l.project.modules.map((m) => m.name) }))));
     const created: string[] = [];
     const changed: string[] = [];
     for (const l of all) {

@@ -2,6 +2,6 @@
   "name": "shop",
   "version": "1.0.0",
   "java": "21",
-  "workspace": ["core", "app"],
+  "workspace": ["core", "kotlin", "app"],
   "scripts": { "hello": "echo hi" }
 }

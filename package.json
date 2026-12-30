@@ -2,7 +2,7 @@
   "name": "jpm",
   "displayName": "jpm for Java",
   "description": "jpm projects in VS Code: Java classpaths, project.jsonc help, tasks and dependencies.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "java-package-manager",
   "license": "MIT",
   "private": true,
@@ -101,6 +101,12 @@
         "title": "Run",
         "category": "jpm",
         "icon": "$(play)"
+      },
+      {
+        "command": "jpm.debugDev",
+        "title": "Debug with jpm dev",
+        "category": "jpm",
+        "icon": "$(debug-alt)"
       },
       {
         "command": "jpm.install",
@@ -209,8 +215,13 @@
       "view/item/context": [
         {
           "command": "jpm.runTask",
-          "when": "view == jpm.projects && viewItem == task",
-          "group": "inline"
+          "when": "view == jpm.projects && viewItem =~ /^task/",
+          "group": "inline@1"
+        },
+        {
+          "command": "jpm.debugDev",
+          "when": "view == jpm.projects && viewItem == task.dev",
+          "group": "inline@2"
         },
         {
           "command": "jpm.openManifest",
@@ -349,6 +360,7 @@
     "esbuild": "0.28.2",
     "jsonc-parser": "3.3.1",
     "typescript": "7.1.2",
+    "vscode-json-languageservice": "5.7.2",
     "vscode-languageclient": "12.0.0"
   }
 }

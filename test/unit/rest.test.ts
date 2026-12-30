@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { findJpm, findRoots, isImportable } from "../../src/find.ts";
 import { wantedAt } from "../../src/manifest.ts";
 import type { Loaded, Module } from "../../src/model.ts";
+import { Relay } from "../../src/relay.ts";
 import { Frames, JpmApi, JpmError } from "../../src/rpc.ts";
 import { moduleTasks, projectTasks } from "../../src/tasklist.ts";
 
@@ -93,4 +96,37 @@ test("tasks are those that can run", () => {
   assert.ok(!plain.includes("gen"));
   assert.ok(labels(loaded([module("a", { main: "A", server: "B" })]), true).includes("start server"));
   assert.deepEqual(moduleTasks(module("a", { main: "A" }), true).map((t) => t.args.join(" ")), ["build", "test", "start", "dev", "run gen"]);
+});
+
+test("each JVM is joined with the debugger that attaches to it", async () => {
+  let waiting = 0;
+  const relay = await Relay.open(() => waiting++);
+  const join = async (port: number): Promise<Socket> => {
+    const socket = connect(port, "127.0.0.1");
+    await once(socket, "connect");
+    return socket;
+  };
+  const soon = () => new Promise((r) => setTimeout(r, 50));
+  try {
+    const first = await join(relay.jvmPort);
+    first.write("JDWP-Handshake");
+    await soon();
+    assert.equal(waiting, 1);
+    const attached = await join(relay.debuggerPort);
+    assert.equal(String((await once(attached, "data"))[0]), "JDWP-Handshake", "what came before the debugger is not lost");
+    attached.write("hello");
+    assert.equal(String((await once(first, "data"))[0]), "hello");
+    first.end();
+    await once(attached, "close");
+
+    const early = await join(relay.debuggerPort);
+    const second = await join(relay.jvmPort);
+    second.write("x");
+    assert.equal(String((await once(early, "data"))[0]), "x");
+    assert.equal(waiting, 1, "a debugger was there already");
+    early.destroy();
+    await once(second, "close");
+  } finally {
+    relay.close();
+  }
 });

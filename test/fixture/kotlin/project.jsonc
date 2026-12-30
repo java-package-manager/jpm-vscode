@@ -1,0 +1,7 @@
+{
+  "name": "kotlin",
+  "kotlin": "2.4.20",
+  "runtime": {
+    "org.jetbrains.kotlin:kotlin-stdlib": "2.4.20"
+  }
+}
