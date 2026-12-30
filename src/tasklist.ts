@@ -62,12 +62,17 @@ export function moduleTasks(m: Module, hasTests: boolean): JpmTask[] {
   return [task("build"), ...(hasTests ? [task("test")] : []), ...runTasks(m), ...m.scripts.map((s) => ({ ...task("run", s.name), hint: s.run }))];
 }
 
-function runTasks(m: Module): JpmTask[] {
+/** Whether the task runs a program and starts it again when its code changes. */
+export function isDev(task: JpmTask): boolean {
+  return task.args[0] === "dev";
+}
+
+export function runTasks(m: Module): (JpmTask & { main: string })[] {
   return Object.entries(m.main).flatMap(([name, main]) => {
     const entry = name === "main" ? [] : [name];
     return [
-      { label: ["start", ...entry].join(" "), args: ["start", ...entry], hint: main, dir: m.dir },
-      { label: ["dev", ...entry].join(" "), args: ["dev", ...entry], hint: "run and reload on changes", dir: m.dir },
+      { label: ["start", ...entry].join(" "), args: ["start", ...entry], hint: main, dir: m.dir, main },
+      { label: ["dev", ...entry].join(" "), args: ["dev", ...entry], hint: "run and reload on changes", dir: m.dir, main },
     ];
   });
 }

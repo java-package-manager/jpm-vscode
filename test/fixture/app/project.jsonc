@@ -2,6 +2,7 @@
   "name": "app",
   "main": "app.Main",
   "runtime": {
-    "workspace:core": "*"
+    "workspace:core": "*",
+    "workspace:kotlin": "*"
   }
 }

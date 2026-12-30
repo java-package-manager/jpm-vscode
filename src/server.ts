@@ -13,6 +13,9 @@ export class LanguageServers implements vscode.Disposable {
   private readonly projects: Projects;
   private readonly output: vscode.LogOutputChannel;
   private readonly clients = new Map<string, { client: LanguageClient; key: string }>();
+  private readonly compiled = new vscode.EventEmitter<string[]>();
+  /** The folders of Kotlin, Groovy or Scala classes that `jpm lsp` made anew. */
+  readonly onDidCompile = this.compiled.event;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(projects: Projects) {
@@ -32,6 +35,7 @@ export class LanguageServers implements vscode.Disposable {
   dispose(): void {
     for (const { client } of this.clients.values()) void client.stop().catch(() => {});
     this.output.dispose();
+    this.compiled.dispose();
   }
 
   private async update(restart: boolean): Promise<void> {
@@ -54,6 +58,7 @@ export class LanguageServers implements vscode.Disposable {
       if (this.clients.has(root)) continue;
       const client = this.create(exe!, root);
       this.clients.set(root, { client, key: now });
+      client.onNotification("jpm/classesChanged", ({ folders }: { folders: string[] }) => this.compiled.fire(folders));
       await client.start().catch((e) => this.projects.log.error(`jpm lsp in ${root}: ${e}`));
     }
   }
@@ -67,6 +72,7 @@ export class LanguageServers implements vscode.Disposable {
       {
         documentSelector: [{ scheme: "file", pattern: new vscode.RelativePattern(root, "**/*") as never }],
         workspaceFolder: { uri: vscode.Uri.file(root), name: folder?.name ?? root, index: folder?.index ?? 0 },
+        initializationOptions: { otherClasses: vscode.workspace.getConfiguration("jpm", vscode.Uri.file(root)).get<boolean>("java.enabled", true) },
         outputChannel: this.output,
         revealOutputChannelOn: RevealOutputChannelOn.Never,
         middleware: {
@@ -80,7 +86,12 @@ export class LanguageServers implements vscode.Disposable {
 
 /** Whether VS Code's own JSON support helps in the document already, from the schema its `"$schema"` names. */
 export function usesSchema(doc: vscode.TextDocument): boolean {
-  return isManifest(doc) && /^\s*"\$schema"\s*:/m.test(doc.getText());
+  return isManifest(doc) && namesSchema(doc);
+}
+
+/** Whether the document says with a `"$schema"` line what describes it. */
+export function namesSchema(doc: vscode.TextDocument): boolean {
+  return /^\s*"\$schema"\s*:/m.test(doc.getText());
 }
 
 /** Versions come from the repositories (completion.ts); jpm's server knows only those in its cache. */

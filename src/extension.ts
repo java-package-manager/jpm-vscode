@@ -1,10 +1,12 @@
 import * as vscode from "vscode";
 import { registerCommands } from "./commands.ts";
 import { DependencyCompletion, Repositories } from "./completion.ts";
+import { DevDebugger } from "./dev.ts";
 import { MANIFEST } from "./find.ts";
 import { JavaSupport } from "./java.ts";
 import { Projects } from "./projects.ts";
 import { LanguageServers } from "./server.ts";
+import { SettingsSchemas } from "./settings.ts";
 import { Tasks } from "./tasks.ts";
 import { ProjectView } from "./view.ts";
 
@@ -23,6 +25,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const servers = new LanguageServers(projects);
   const java = new JavaSupport(projects, context.globalState);
   const tasks = new Tasks(projects);
+  const dev = new DevDebugger(tasks, java);
   const repositories = new Repositories(projects, version);
   const manifests: vscode.DocumentSelector = { scheme: "file", pattern: `**/${MANIFEST}` };
 
@@ -39,10 +42,13 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (e.affectsConfiguration("jpm.languageServer")) void servers.sync();
       if (e.affectsConfiguration("jpm.java")) void java.sync();
     }),
+    servers.onDidCompile((dirs) => void java.refresh(dirs)),
+    new SettingsSchemas(projects),
+    dev,
     vscode.tasks.registerTaskProvider("jpm", tasks),
     vscode.window.createTreeView("jpm.projects", { treeDataProvider: new ProjectView(projects), showCollapseAll: true }),
     vscode.languages.registerCompletionItemProvider(manifests, new DependencyCompletion(repositories, log), '"', ":", "."),
-    ...registerCommands(projects, tasks, servers, repositories),
+    ...registerCommands(projects, tasks, servers, repositories, dev),
   );
   const first = projects.reload();
   return {

@@ -44,7 +44,7 @@ const tests: [string, (api: Api) => Promise<void>][] = [
     "loads the workspace",
     async (api) => {
       assert.deepEqual([...api.projects.errors], []);
-      assert.deepEqual(api.projects.loaded.get(folder())?.project.modules.map((m) => m.name), ["core", "app"]);
+      assert.deepEqual(api.projects.loaded.get(folder())?.project.modules.map((m) => m.name), ["core", "kotlin", "app"]);
     },
   ],
   [
@@ -80,10 +80,56 @@ const tests: [string, (api: Api) => Promise<void>][] = [
     },
   ],
   [
+    "Java sees the classes of Kotlin, and of Kotlin that was just saved",
+    async () => {
+      const [own, other] = [file("kotlin", "src", "words", "Shout.java"), file("app", "src", "app", "UsesKotlin.java")];
+      for (const uri of [own, other]) {
+        await vscode.window.showTextDocument(uri);
+        await until(`symbols of ${uri.fsPath}`, async () => (await vscode.commands.executeCommand<unknown[]>("vscode.executeDocumentSymbolProvider", uri))?.length > 0);
+        await until(`no errors in ${uri.fsPath}, not ${problems(uri)}`, () => errors(uri).length === 0);
+      }
+      await edit(other, "greet()", "farewell()");
+      await until("an error for farewell", () => errors(other).some((d) => d.message.includes("farewell")));
+      const kotlin = file("kotlin", "src", "words", "Greeting.kt");
+      await edit(kotlin, "fun greet()", 'fun farewell(): String = "bye"\n    fun greet()');
+      await save(kotlin);
+      await until("farewell to resolve", () => errors(other).length === 0);
+      await edit(other, "farewell()", "greet()");
+      await save(other);
+    },
+  ],
+  [
+    "settings files of extensions have their schema",
+    async (api) => {
+      const schema = file("settings.schema.json");
+      await vscode.workspace.fs.writeFile(
+        schema,
+        Buffer.from('{"type": "object", "additionalProperties": false, "properties": {"style": {"enum": ["palantir", "google"], "description": "The look of it"}}}'),
+      );
+      const loaded = api.projects.loaded.get(folder())!;
+      loaded.extensions.push({ id: "me/tool", source: "project", commands: [], settings: { file: "tool settings.jsonc", schema: schema.fsPath } });
+      const settings = file("app", "tool settings.jsonc");
+      await vscode.workspace.fs.writeFile(settings, Buffer.from('{\n  "stile": "google", // wrong\n  "style": "none"\n}\n'));
+      await vscode.window.showTextDocument(settings);
+      await api.projects.reload(true);
+      await until(`two problems, not ${problems(settings)}`, () => problems(settings).length === 2);
+      assert.match(problems(settings).join(" "), /stile/);
+      const doc = await vscode.workspace.openTextDocument(settings);
+      const at = doc.positionAt(doc.getText().indexOf('"style"') + 3);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", settings, doc.positionAt(doc.getText().indexOf('"none"') + 1));
+      assert.ok(list.items.some((i) => i.label === '"palantir"'), JSON.stringify(list.items.map((i) => i.label)));
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", settings, at);
+      assert.match(hovers.flatMap((h) => h.contents.map((c) => (typeof c === "string" ? c : c.value))).join("\n"), /The look of it/);
+      await edit(settings, "{", `{\n  "$schema": "${schema}",`);
+      await until("jpm to leave the file to VS Code", () => problems(settings).every((p) => !p.startsWith("jpm:")));
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+    },
+  ],
+  [
     "a new dependency reaches Java when the manifest is saved",
     async (api) => {
       const manifest = file("app", "project.jsonc");
-      await edit(manifest, '"workspace:core": "*"', '"workspace:core": "*",\n    "org.slf4j:slf4j-api": "2.0.17"');
+      await edit(manifest, '"workspace:core": "*",', '"workspace:core": "*",\n    "org.slf4j:slf4j-api": "2.0.17",');
       const loaded = new Promise<void>((done) => {
         const s = api.projects.onDidChange(() => {
           s.dispose();
@@ -119,6 +165,43 @@ const tests: [string, (api: Api) => Promise<void>][] = [
       await ended;
       tracker.dispose();
       assert.match(output, /\[1,2\]hi/);
+    },
+  ],
+  [
+    "jpm dev stops at a breakpoint, again after a change, and ends with the debugger",
+    async (api) => {
+      const main = file("app", "src", "app", "Main.java");
+      const doc = await vscode.workspace.openTextDocument(main);
+      const line = doc.positionAt(doc.getText().indexOf("System.out")).line;
+      const breakpoint = new vscode.SourceBreakpoint(new vscode.Location(main, new vscode.Position(line, 0)));
+      vscode.debug.addBreakpoints([breakpoint]);
+      let stops = 0;
+      let task: vscode.TaskExecution | undefined;
+      const subscriptions = [
+        vscode.debug.registerDebugAdapterTrackerFactory("java", {
+          createDebugAdapterTracker: () => ({ onDidSendMessage: (m) => void (m.event === "stopped" && m.body.reason === "breakpoint" && stops++) }),
+        }),
+        vscode.tasks.onDidStartTask((e) => void (e.execution.task.name === "debug dev" && (task = e.execution))),
+        vscode.tasks.onDidEndTask((e) => void (e.execution === task && (task = undefined))),
+      ];
+      await vscode.commands.executeCommand("jpm.debugDev", { task: { label: "dev", args: ["dev"], dir: file("app").fsPath } });
+      await until("the first stop", () => stops === 1);
+      assert.ok(task);
+      const run = vscode.debug.activeDebugSession!;
+      const over = new Promise<void>((done) => subscriptions.push(vscode.debug.onDidTerminateDebugSession((s) => void (s.id === run.id && done()))));
+      await vscode.commands.executeCommand("workbench.action.debug.continue");
+      await over;
+      assert.ok(task, "jpm dev waits for a change");
+      await edit(main, "java.util.List.of(1, 2)", "java.util.List.of(1, 3)");
+      await save(main);
+      await until("a stop in the changed program", () => stops === 2);
+      await vscode.debug.stopDebugging(vscode.debug.activeDebugSession);
+      await until("jpm dev to end", () => !task);
+      vscode.debug.removeBreakpoints([breakpoint]);
+      for (const s of subscriptions) s.dispose();
+      await edit(main, "java.util.List.of(1, 3)", "java.util.List.of(1, 2)");
+      await save(main);
+      assert.deepEqual([...api.projects.errors], []);
     },
   ],
   [
@@ -226,7 +309,8 @@ export async function run(): Promise<void> {
   console.log(`ready after ${Date.now() - started} ms`);
   await vscode.commands.executeCommand("jpm.projects.focus");
   const failed: string[] = [];
-  for (const [name, test] of tests) {
+  const only = new RegExp(process.env.ONLY ?? "");
+  for (const [name, test] of tests.filter(([name]) => only.test(name))) {
     const from = Date.now();
     try {
       await Promise.race([test(api), new Promise((_, stop) => setTimeout(() => stop(new Error("took longer than 90 s")), 90_000).unref())]);

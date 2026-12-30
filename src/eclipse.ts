@@ -99,6 +99,9 @@ function classpath(module: Module, names: Map<string, string>): { entries: strin
     ),
   );
   for (const p of module.packages) entries.push(...packageEntries(p, named !== undefined, modular, names));
+  for (const [folders, attributes] of [[f.otherClasses, {}], [f.otherTestClasses, { test: "true" }]] as const) {
+    for (const folder of folders ?? []) entries.push(entry({ kind: "lib", exported: "true", path: within(module.dir, folder) ?? upperDrive(folder) }, { optional: "true", ...attributes }));
+  }
   entries.push(entry({ kind: "output", path: `${OUTPUT}/classes` }, {}));
   return { entries, links };
 }
@@ -221,4 +224,9 @@ function prefs(values: Record<string, string>): string {
 
 function escape(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+/** Eclipse calls drives by capital letters, and does not see changes in a folder of classes that is given with a small one, as VS Code does. */
+function upperDrive(path: string): string {
+  return path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
 }
