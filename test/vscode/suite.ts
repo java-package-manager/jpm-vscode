@@ -107,8 +107,8 @@ const tests: [string, (api: Api) => Promise<void>][] = [
         Buffer.from('{"type": "object", "additionalProperties": false, "properties": {"style": {"enum": ["palantir", "google"], "description": "The look of it"}}}'),
       );
       const loaded = api.projects.loaded.get(folder())!;
-      loaded.extensions.push({ id: "me/tool", source: "project", commands: [], settings: { file: "tool.jsonc", schema: schema.fsPath } });
-      const settings = file("app", "tool.jsonc");
+      loaded.extensions.push({ id: "me/tool", source: "project", commands: [], settings: { file: "tool settings.jsonc", schema: schema.fsPath } });
+      const settings = file("app", "tool settings.jsonc");
       await vscode.workspace.fs.writeFile(settings, Buffer.from('{\n  "stile": "google", // wrong\n  "style": "none"\n}\n'));
       await vscode.window.showTextDocument(settings);
       await api.projects.reload(true);

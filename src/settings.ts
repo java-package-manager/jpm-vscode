@@ -62,8 +62,9 @@ export class SettingsSchemas implements vscode.Disposable {
   }
 
   private async ask<T>(doc: vscode.TextDocument, get: (text: TextDocument, json: JSONDocument) => PromiseLike<T | null | undefined>): Promise<T | undefined> {
-    if (!this.described(doc)) return undefined;
-    const text = TextDocument.create(doc.uri.toString(), doc.languageId, doc.version, doc.getText());
+    const schema = this.schemas.get(doc.uri.toString());
+    if (!schema || !this.described(doc)) return undefined;
+    const text = TextDocument.create(standIn(schema), doc.languageId, doc.version, doc.getText());
     return (await get(text, this.json.parseJSONDocument(text))) ?? undefined;
   }
 
@@ -102,6 +103,14 @@ function schemas(projects: Projects): Map<string, string> {
   return out;
 }
 
+/**
+ * The address the JSON service knows the files of `schema` by. It matches files as patterns against a decoded address, which the
+ * real one of a file on Windows, or with a space in its path, does not fit.
+ */
+function standIn(schema: string): string {
+  return `jpm:/${Buffer.from(schema).toString("hex")}`;
+}
+
 function service(files: Map<string, string>): LanguageService {
   const json = getLanguageService({
     schemaRequestService: async (uri) => {
@@ -114,7 +123,7 @@ function service(files: Map<string, string>): LanguageService {
     },
     clientCapabilities: { textDocument: { completion: { completionItem: { documentationFormat: ["markdown"], commitCharactersSupport: true } } } },
   });
-  json.configure({ schemas: [...new Set(files.values())].map((uri) => ({ uri, fileMatch: [...files].filter(([, schema]) => schema === uri).map(([file]) => file) })) });
+  json.configure({ schemas: [...new Set(files.values())].map((uri) => ({ uri, fileMatch: [standIn(uri)] })) });
   return json;
 }
 
