@@ -4,15 +4,20 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { describe, environment, MARKER, OUTPUT, uniqueNames } from "./eclipse.ts";
-import type { Loaded } from "./model.ts";
+import { isBelow, listing } from "./folders.ts";
+import { isSince, type Loaded } from "./model.ts";
 import type { Projects } from "./projects.ts";
 
 const JAVA = "redhat.java";
 const RECORD = `${OUTPUT}/written.json`;
+/** The first jpm that compiles only the first of two files at the same path. */
+const SHARING_SINCE = [0, 48] as const;
 const OPTIONAL = [".factorypath", ".settings/org.eclipse.jdt.apt.core.prefs"];
 const IGNORED = ["/.project", "/.classpath", "/.factorypath", "/.settings/"];
 /** Java reads the folders in the background and does not say when it has; the later times are for slow machines. */
 const REREAD_MILLIS = [500, 4000, 10_000];
+/** One change of files, such as a renamed folder or a checkout, comes as many events. */
+const SETTLE_MILLIS = 400;
 const run = promisify(execFile);
 
 interface JavaApi {
@@ -22,16 +27,29 @@ interface JavaApi {
 }
 
 /** Keeps the Java extension's view of the modules the same as jpm's. */
-export class JavaSupport {
+export class JavaSupport implements vscode.Disposable {
   private readonly projects: Projects;
   private readonly state: vscode.Memento;
   private queue: Promise<void> = Promise.resolve();
   private asking = false;
   private names = new Map<string, Map<string, string>>();
+  private readonly subscriptions: vscode.Disposable[] = [];
+  /** The folders where a file can replace another or be replaced, with the folders of the modules that list them. */
+  private replacing = new Map<string, Set<string>>();
+  private touchedModules = new Set<string>();
+  private timer?: NodeJS.Timeout;
 
   constructor(projects: Projects, state: vscode.Memento) {
     this.projects = projects;
     this.state = state;
+    const watcher = vscode.workspace.createFileSystemWatcher("**/*", false, true, false);
+    const touched = (uri: vscode.Uri) => this.touched(uri.fsPath);
+    this.subscriptions.push(watcher, watcher.onDidCreate(touched), watcher.onDidDelete(touched));
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    for (const s of this.subscriptions) s.dispose();
   }
 
   sync(): Promise<void> {
@@ -43,6 +61,21 @@ export class JavaSupport {
   refresh(folders: string[]): Promise<void> {
     this.queue = this.queue.then(() => this.reread(folders)).catch((e) => this.projects.log.error(`Java support: ${e}`));
     return this.queue;
+  }
+
+  /** Describes the modules again that list a folder in which a file, or a folder of files, came or went. */
+  private touched(path: string): void {
+    if (/[\\/]\.(cache|git)([\\/]|$)/.test(path)) return;
+    const at = normal(path);
+    const modules = [...this.replacing].filter(([folder]) => folder === at || isBelow(folder, at) || isBelow(at, folder)).flatMap(([, dirs]) => [...dirs]);
+    if (modules.length === 0) return;
+    for (const dir of modules) this.touchedModules.add(dir);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const only = this.touchedModules;
+      this.touchedModules = new Set();
+      this.queue = this.queue.then(() => this.update(only)).catch((e) => this.projects.log.error(`Java support: ${e}`));
+    }, SETTLE_MILLIS);
   }
 
   /** What the Java extension calls the module in `dir`. */
@@ -64,6 +97,10 @@ export class JavaSupport {
     if (java.exports.serverMode !== undefined && java.exports.serverMode !== "Standard") return;
     this.projects.log.info(`Java: reading the classes of ${dirs.join(", ")}`);
     await vscode.commands.executeCommand("java.projectConfiguration.update", dirs.map((d) => vscode.Uri.file(d)));
+    this.checkSoon();
+  }
+
+  private checkSoon(): void {
     for (const millis of REREAD_MILLIS) setTimeout(() => void this.checkAgain(), millis).unref();
   }
 
@@ -79,17 +116,22 @@ export class JavaSupport {
     }
   }
 
-  private async update(): Promise<void> {
+  /** Writes the files of all modules, or of those in the folders `only`, and tells the Java extension what changed. */
+  private async update(only?: Set<string>): Promise<void> {
     const all = [...this.projects.loaded.values()].filter((l) =>
       vscode.workspace.getConfiguration("jpm", vscode.Uri.file(l.root)).get<boolean>("java.enabled", true),
     );
     const names = (this.names = uniqueNames(all.map((l) => ({ root: l.root, name: l.project.name, modules: l.project.modules.map((m) => m.name) }))));
     const created: string[] = [];
     const changed: string[] = [];
+    const files = listing();
+    if (!only) this.replacing = replacing(all);
     for (const l of all) {
       const written: string[] = [];
+      const list = isSince(l.jpmVersion, SHARING_SINCE) ? files : undefined;
       for (const m of l.project.modules) {
-        const outcome = write(m.dir, describe(m, l.classpaths[m.name], names.get(l.root)!));
+        if (only && !only.has(m.dir)) continue;
+        const outcome = write(m.dir, describe(m, l.classpaths[m.name], names.get(l.root)!, list));
         if (outcome === "foreign") this.projects.log.warn(`${m.dir} has a .project or .classpath that jpm did not write: Java support leaves it alone`);
         if (outcome === "created") created.push(m.dir);
         if (outcome === "changed") changed.push(m.dir);
@@ -97,6 +139,7 @@ export class JavaSupport {
       }
       if (written.length > 0) await this.keepOutOfGit(l.root);
     }
+    if (only && created.length + changed.length === 0) return;
     const java = vscode.extensions.getExtension<JavaApi>(JAVA);
     if (!java || all.length === 0) return;
     const wasActive = java.isActive;
@@ -112,6 +155,7 @@ export class JavaSupport {
     if (changed.length > 0) {
       this.projects.log.info(`Java: updating ${changed.join(", ")}`);
       await vscode.commands.executeCommand("java.projectConfiguration.update", changed.map((d) => vscode.Uri.file(d)));
+      if (only) this.checkSoon();
     }
     this.askAboutJdks(api, all);
   }
@@ -186,6 +230,14 @@ export class JavaSupport {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}# ${MARKER}\n${lines.join("\n")}\n`);
   }
+}
+
+function replacing(all: Loaded[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const { dir, folders } of all.filter((l) => isSince(l.jpmVersion, SHARING_SINCE)).flatMap((l) => l.project.modules)) {
+    for (const folder of [folders.sources, folders.resources].filter((f) => f.length > 1).flat().map(normal)) out.set(folder, (out.get(folder) ?? new Set()).add(dir));
+  }
+  return out;
 }
 
 export type Outcome = "same" | "created" | "changed" | "foreign";

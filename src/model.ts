@@ -100,3 +100,9 @@ export interface Problem {
   hint?: string;
   location?: { file: string; line?: number; column?: number };
 }
+
+/** Whether `version` is `major.minor` or newer. */
+export function isSince(version: string, [major, minor]: readonly [number, number]): boolean {
+  const [a = 0, b = 0] = version.split(".").map((n) => Number.parseInt(n, 10));
+  return a > major || (a === major && b >= minor);
+}

@@ -34,6 +34,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     projects,
     servers,
     repositories,
+    java,
     projects.onDidChange(() => {
       void java.sync();
       void servers.sync();

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Folders that several modules share, which needs jpm 0.48.0: when two folders of a module have the same source file or resource, Java uses the one in the earlier folder, as jpm does, instead of reporting the class as defined twice. Files that you add, delete or rename are noticed.
+
 ## 0.2.0
 
 - Java sees the classes of a module's Kotlin, Groovy and Scala sources, compiled again when you save one of them. This needs jpm 0.42.0.

@@ -1,4 +1,5 @@
 import { isAbsolute, relative, sep } from "node:path";
+import { isBelow, type Listing, replaced } from "./folders.ts";
 import type { Classpaths, Module, Package } from "./model.ts";
 
 /** The comment of every project jpm writes, here or in `jpm lsp`, which Eclipse keeps: one without it is somebody else's. */
@@ -10,11 +11,14 @@ export type Files = Map<string, string>;
 
 const NAMED_OPTIONS = ["add-exports", "add-opens", "add-reads"];
 
-/** Eclipse's description of a module, which the Java extension reads. `names` maps jpm's module names to unique ones. */
-export function describe(module: Module, classpaths: Classpaths | undefined, names: Map<string, string>): Files {
+/**
+ * Eclipse's description of a module, which the Java extension reads. `names` maps jpm's module names to unique ones.
+ * With `list`, files that an earlier folder replaces are left out.
+ */
+export function describe(module: Module, classpaths: Classpaths | undefined, names: Map<string, string>, list?: Listing): Files {
   const processors = [...new Set((classpaths?.processor ?? []).flatMap((p) => p.jars))];
   const files: Files = new Map();
-  const { entries, links } = classpath(module, names);
+  const { entries, links } = classpath(module, names, list);
   files.set(".project", project(names.get(module.name) ?? module.name, links));
   files.set(".classpath", xml(`<classpath>\n${entries.map((e) => `\t${e}\n`).join("")}</classpath>\n`));
   files.set(".settings/org.eclipse.jdt.core.prefs", prefs(compilerPreferences(module, processors.length > 0)));
@@ -46,14 +50,14 @@ export function uniqueNames(projects: { root: string; name: string; modules: str
   return out;
 }
 
-function classpath(module: Module, names: Map<string, string>): { entries: string[]; links: Map<string, string> } {
+function classpath(module: Module, names: Map<string, string>, list?: Listing): { entries: string[]; links: Map<string, string> } {
   const f = module.folders;
   const links = new Map<string, string>();
-  const place = (folder: string): string => {
+  const place = (folder: string, partly: boolean): string => {
     if (folder === module.dir) return "";
     const inside = within(module.dir, folder);
     if (inside !== undefined) return inside;
-    const name = `linked/${links.size}`;
+    const name = partly ? `linked/partly-${links.size}/${belowCommon(module.dir, folder)}` : `linked/${links.size}`;
     links.set(name, folder);
     return name;
   };
@@ -64,6 +68,7 @@ function classpath(module: Module, names: Map<string, string>): { entries: strin
     [f.tests, true, "java"],
     [f.testResources, true, "resource"],
   ];
+  const unused = list ? [...replaced(f.sources, f.resources, list), ...replaced(f.resources, [], list).filter((file) => !file.endsWith(".java"))] : [];
   const all = kinds.flatMap(([folders]) => folders);
   const seen = new Set<string>();
   const entries: string[] = [];
@@ -73,11 +78,14 @@ function classpath(module: Module, names: Map<string, string>): { entries: strin
       seen.add(folder);
       const nested = all.flatMap((other) => within(folder, other) || []).map((path) => `${path}/`);
       const excluded = [...new Set([...(kind === "resource" ? ["**/*.java"] : []), ...(folder === module.dir ? [".cache/", "dist/"] : []), ...nested])];
+      const files = unused.filter((file) => isBelow(folder, file)).map((file) => within(folder, file)!);
+      const left = files.filter((file) => !excluded.some((path) => path.endsWith("/") && file.startsWith(path))).map(pattern);
+      excluded.push(...left);
       const attributes: Record<string, string> = { optional: "true" };
       if (test) attributes.test = "true";
       if (kind === "generated") attributes.ignore_optional_problems = "true";
       entries.push(
-        entry({ kind: "src", path: place(folder), excluding: excluded.join("|"), output: `${OUTPUT}/${test ? "test-classes" : "classes"}` }, attributes),
+        entry({ kind: "src", path: place(folder, left.length > 0), excluding: excluded.join("|"), output: `${OUTPUT}/${test ? "test-classes" : "classes"}` }, attributes),
       );
     }
   }
@@ -179,9 +187,26 @@ function within(base: string, path: string): string | undefined {
   return out === "" || out === ".." || out.startsWith(`..${sep}`) || isAbsolute(out) ? undefined : out.split(sep).join("/");
 }
 
+/**
+ * `folder` without what it shares with `module`, as the name of a link to a folder that the module uses in part. Of the
+ * projects that have a file, the Java extension asks the one where its path is the shortest: that must not be one that
+ * leaves the file out.
+ */
+function belowCommon(module: string, folder: string): string {
+  return relative(module, folder)
+    .split(sep)
+    .filter((part) => part !== "..")
+    .join("/");
+}
+
+/** Eclipse separates patterns with `|`, and has no way to write that or a `*` in one. */
+function pattern(path: string): string {
+  return path.replace(/[|*]/g, "?");
+}
+
 function project(name: string, links: Map<string, string>): string {
   const linked = [...links].map(
-    ([link, folder]) => `\t\t<link>\n\t\t\t<name>${link}</name>\n\t\t\t<type>2</type>\n\t\t\t<location>${escape(folder.split(sep).join("/"))}</location>\n\t\t</link>\n`,
+    ([link, folder]) => `\t\t<link>\n\t\t\t<name>${escape(link)}</name>\n\t\t\t<type>2</type>\n\t\t\t<location>${escape(folder.split(sep).join("/"))}</location>\n\t\t</link>\n`,
   );
   return xml(
     `<projectDescription>

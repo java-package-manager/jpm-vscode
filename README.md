@@ -2,7 +2,7 @@
 
 Support for [jpm](https://github.com/java-package-manager/jpm) projects in VS Code. The Java extension gets each module's sources, dependencies, JDK and compiler options from jpm, so completion, navigation, running, debugging and tests work as jpm builds the code.
 
-Requires VS Code 1.100 or newer and jpm 0.24.0 or newer; problems as you type need jpm 0.35.0, and Java modules that use libraries without a `module-info` need 0.38.0, and the classes of Kotlin, Groovy and Scala need 0.42.0. If jpm is missing, the jpm view offers to install it.
+Requires VS Code 1.100 or newer and jpm 0.24.0 or newer; problems as you type need jpm 0.35.0, Java modules that use libraries without a `module-info` need 0.38.0, the classes of Kotlin, Groovy and Scala need 0.42.0, and folders that several modules share need 0.48.0. If jpm is missing, the jpm view offers to install it.
 
 ## Install
 
@@ -17,6 +17,7 @@ It brings along [Language Support for Java](https://marketplace.visualstudio.com
 ## What it does
 
 - **Java**: workspaces, test-only dependencies, sources of libraries, Java modules and annotation processors. When `project.jsonc` or `project.lock` changes, the project is loaded again. The classes of a module's Kotlin, Groovy and Scala sources are compiled again when you save one of them.
+- **Folders that several modules share**: when two of a module's `"sources"` or `"resources"` folders have the same file, Java uses the one in the earlier folder, as jpm does, also when you add, delete or rename a file.
 - **`project.jsonc`**: problems as you type, and completion of fields, packages from Maven Central and their versions.
 - **jpm view**: each project's tasks, modules and dependency tree, with buttons to add and remove dependencies and to ask why a package is there.
 - **Tasks**: `jpm build`, `test`, `check`, scripts and the commands of extensions are in **Terminal | Run Task**. Compiler errors go to the Problems view.
@@ -49,6 +50,7 @@ The Java extension reads Eclipse's project files, so jpm for VS Code writes `.pr
 ## Limits
 
 - Java code in a module with a `module-info.java` does not see the classes of the module's own Kotlin, Groovy and Scala sources in the editor.
+- A file in a folder that several modules share is shown with the problems of one of these modules. `jpm build` checks all of them.
 - Resources are copied as they are when you run from the editor; `"filter"` is applied by jpm only.
 - A project inside another project's folder that is not one of its modules is not loaded. Open its folder to work on it.
 

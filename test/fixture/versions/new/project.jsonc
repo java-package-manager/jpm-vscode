@@ -1,0 +1,5 @@
+{
+  "name": "new",
+  "sources": ["src", "../../shared/src"],
+  "resources": ["assets", "../../shared/assets"]
+}

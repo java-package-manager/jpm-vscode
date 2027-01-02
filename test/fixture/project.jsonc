@@ -1,7 +1,8 @@
 {
   "name": "shop",
   "version": "1.0.0",
+  "jpm": "0.48.0",
   "java": "21",
-  "workspace": ["core", "kotlin", "app"],
+  "workspace": ["core", "kotlin", "app", "versions/old", "versions/new"],
   "scripts": { "hello": "echo hi" }
 }

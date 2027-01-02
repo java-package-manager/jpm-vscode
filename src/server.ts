@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import { LanguageClient, RevealOutputChannelOn, State, TransportKind } from "vscode-languageclient/node";
 import { MANIFEST } from "./find.ts";
 import { wantedAt } from "./manifest.ts";
-import type { Loaded } from "./model.ts";
+import { isSince, type Loaded } from "./model.ts";
 import type { Projects } from "./projects.ts";
 
 const SINCE = [0, 35] as const;
@@ -45,7 +45,7 @@ export class LanguageServers implements vscode.Disposable {
     if (exe && enabled) {
       for (const root of this.projects.roots) {
         const loaded = this.projects.loaded.get(root);
-        if (!loaded || hasServer(loaded.jpmVersion)) wanted.set(root, `${exe} ${loaded ? key(loaded) : ""}`);
+        if (!loaded || isSince(loaded.jpmVersion, SINCE)) wanted.set(root, `${exe} ${loaded ? key(loaded) : ""}`);
       }
     }
     for (const [root, { client, key: old }] of [...this.clients]) {
@@ -101,11 +101,6 @@ function isVersion(doc: vscode.TextDocument, at: vscode.Position): boolean {
 
 function isManifest(doc: vscode.TextDocument): boolean {
   return basename(doc.uri.fsPath) === MANIFEST;
-}
-
-function hasServer(version: string): boolean {
-  const [major = 0, minor = 0] = version.split(".").map((n) => Number.parseInt(n, 10));
-  return major > SINCE[0] || minor >= SINCE[1];
 }
 
 function key(loaded: Loaded): string {

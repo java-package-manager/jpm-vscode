@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { Api } from "../../src/extension.ts";
@@ -25,6 +25,12 @@ async function until<T>(what: string, get: () => T | undefined | false | Promise
 const problems = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).map((d) => `${d.source}: ${d.message}`);
 const errors = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).filter((d) => d.severity === vscode.DiagnosticSeverity.Error);
 
+/** Problems come some time after a file is opened, so a file without any is looked at a little later. */
+async function settled(uri: vscode.Uri): Promise<void> {
+  await new Promise((r) => setTimeout(r, 1500));
+  await until(`no problems in ${uri.fsPath}, not ${problems(uri)}`, () => problems(uri).length === 0);
+}
+
 async function edit(uri: vscode.Uri, from: string, to: string): Promise<void> {
   const doc = await vscode.workspace.openTextDocument(uri);
   const at = doc.getText().indexOf(from);
@@ -44,7 +50,7 @@ const tests: [string, (api: Api) => Promise<void>][] = [
     "loads the workspace",
     async (api) => {
       assert.deepEqual([...api.projects.errors], []);
-      assert.deepEqual(api.projects.loaded.get(folder())?.project.modules.map((m) => m.name), ["core", "kotlin", "app"]);
+      assert.deepEqual(api.projects.loaded.get(folder())?.project.modules.map((m) => m.name), ["core", "kotlin", "app", "old", "new"]);
     },
   ],
   [
@@ -66,6 +72,66 @@ const tests: [string, (api: Api) => Promise<void>][] = [
         return found?.[0];
       });
       assert.equal(("uri" in definition ? definition.uri : definition.targetUri).fsPath, file("core", "src", "core", "Core.java").fsPath);
+    },
+  ],
+  [
+    "modules that share a folder each compile the file that replaces another",
+    async () => {
+      const shared = (...path: string[]) => file("shared", ...path);
+      const duplicates = () => vscode.languages.getDiagnostics().flatMap(([uri, all]) => all.filter((d) => /already defined|duplicate/i.test(d.message)).map((d) => `${uri.fsPath}: ${d.message}`));
+      assert.equal(await vscode.commands.executeCommand("java.workspace.compile", true), 1, "the Java extension builds the workspace");
+      assert.deepEqual(duplicates(), []);
+      const fresh = file("versions", "new", "src", "fresh", "UsesFresh.java");
+      for (const uri of [fresh, file("versions", "old", "src", "old", "UsesOld.java"), file("versions", "new", "src", "edition", "Edition.java"), shared("src", "edition", "Edition.java")]) {
+        await vscode.window.showTextDocument(uri);
+        await until(`symbols of ${uri.fsPath}`, async () => (await vscode.commands.executeCommand<unknown[]>("vscode.executeDocumentSymbolProvider", uri))?.length > 0);
+        await settled(uri);
+      }
+      const defined = async (uri: vscode.Uri, call: string) => {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        const at = doc.positionAt(doc.getText().indexOf(call));
+        const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>("vscode.executeDefinitionProvider", uri, at);
+        return found?.[0] && ("uri" in found[0] ? found[0].uri : found[0].targetUri).fsPath;
+      };
+      assert.equal(await defined(fresh, "fresh()"), file("versions", "new", "src", "edition", "Edition.java").fsPath);
+      assert.equal(await defined(file("versions", "old", "src", "old", "UsesOld.java"), "old()"), shared("src", "edition", "Edition.java").fsPath);
+      const copied = (module: string) => {
+        const path = file("versions", module, ".cache", "eclipse", "classes", "edition.txt").fsPath;
+        return existsSync(path) && readFileSync(path, "utf8");
+      };
+      await until("the resources", () => copied("new") === "new" && copied("old") === "shared");
+      writeFileSync(shared("assets", "edition.txt").fsPath, "changed");
+      await until("the shared resource to change", () => copied("old") === "changed");
+      await new Promise((r) => setTimeout(r, 1500));
+      assert.equal(copied("new"), "new");
+    },
+  ],
+  [
+    "a file that starts or stops replacing another reaches Java",
+    async () => {
+      const uses = file("versions", "new", "src", "fresh", "UsesFresh.java");
+      const other = file("versions", "old", ".classpath").fsPath;
+      const classpath = () => readFileSync(file("versions", "new", ".classpath").fsPath, "utf8");
+      const [own, parked] = [file("versions", "new", "src", "edition", "Label.java").fsPath, file("Label.txt").fsPath];
+      const before = readFileSync(other, "utf8");
+      await vscode.window.showTextDocument(uses);
+      await edit(uses, "Label.of(new Edition())", "Label.fresh()");
+      await until("an error for Label.fresh", () => errors(uses).some((d) => d.message.includes("fresh")));
+      const text = "package edition;\n\npublic class Label {\n    public static String fresh() {\n        return \"own\";\n    }\n}\n";
+      writeFileSync(own, text);
+      await until("the shared file to be left out", () => classpath().includes("edition/Edition.java|edition/Label.java"));
+      await until(`Label.fresh to resolve, not ${problems(uses)}`, () => errors(uses).length === 0);
+      renameSync(own, parked);
+      await until("the shared file to be back", () => !classpath().includes("Label.java"));
+      await until("the error to be back", () => errors(uses).some((d) => d.message.includes("fresh")));
+      rmSync(parked);
+      await edit(uses, "Label.fresh()", "Label.of(new Edition())");
+      await until("the shared Label to resolve", () => errors(uses).length === 0);
+      await save(uses);
+      assert.equal(readFileSync(other, "utf8"), before);
+      const label = file("shared", "src", "edition", "Label.java");
+      await vscode.window.showTextDocument(label);
+      await settled(label);
     },
   ],
   [
