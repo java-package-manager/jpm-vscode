@@ -12,4 +12,9 @@ It needs Node.js 22.18 or newer and jpm on `PATH`. After `npm ci`, press F5 in V
 
 ## Releases
 
-Change `version` in `package.json` and `CHANGELOG.md`, and push to `main`: CI tags the commit and releases it on GitHub. It also publishes to the VS Code Marketplace when the `VSCE_PAT` secret is set, and to Open VSX when `OVSX_PAT` is set.
+Change `version` in `package.json` and `CHANGELOG.md`, and push to `main`: CI tags the commit and releases it on GitHub, then starts `publish.yml`, which sends the released file to the stores:
+
+- the VS Code Marketplace, whose publisher `java-package-manager` has a Trusted Publishing policy for `publish.yml` in this repository, so that there is no token to renew;
+- Open VSX, with the token in the secret `OVSX_PAT`, or without one once its namespace `java-package-manager` has `publish.yml` as a trusted publisher. Only a verified owner of the namespace can add that.
+
+To try again, run the workflow **Publish** with the version.
